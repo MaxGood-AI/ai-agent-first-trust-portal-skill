@@ -156,11 +156,15 @@ class TestApiRequest(unittest.TestCase):
 
 class TestMissingConfig(unittest.TestCase):
     def setUp(self):
-        trust_portal_api._env_loaded = False
+        self._orig_env = os.environ.copy()
+        # Mark the .env search as done so no real .env is read.
+        trust_portal_api._env_loaded = True
         os.environ.pop("TRUST_PORTAL_API_URL", None)
         os.environ.pop("TRUST_PORTAL_API_KEY", None)
 
     def tearDown(self):
+        os.environ.clear()
+        os.environ.update(self._orig_env)
         trust_portal_api._env_loaded = False
 
     def test_missing_env_vars_exits(self):
@@ -228,6 +232,7 @@ class TestCommandHandlers(unittest.TestCase):
         args.evidence_type = "link"
         args.description = "Scan results"
         args.url = "https://example.com/scan"
+        args.file = None
         trust_portal_api.cmd_submit_evidence(args)
         call_body = mock_req.call_args[1]["body"]
         self.assertEqual(call_body["test_record_id"], "tr-1")

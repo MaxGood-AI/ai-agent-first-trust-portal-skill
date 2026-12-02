@@ -258,6 +258,108 @@ class TestCommandHandlers(unittest.TestCase):
         self.assertIsNone(call_params["record_id"])
 
 
+class TestControlReferenceOptions(unittest.TestCase):
+    GDPR = '[{"referenceId": "Art. 28", "description": "Processor"}]'
+    ISO = '[{"referenceId": "A.5.19", "description": "Supplier relationships"}]'
+
+    def _args(self, **overrides):
+        values = {
+            "id": "c-1", "name": "Control", "category": "security",
+            "data_file": None, "soc2_references": None,
+            "gdpr_references": None, "iso27001_references": None,
+        }
+        values.update(overrides)
+        return mock.Mock(spec=list(values), **values)
+
+    @mock.patch("trust_portal_api._api_request")
+    @mock.patch("trust_portal_api._output")
+    def test_create_control_sends_all_reference_fields(self, mock_output, mock_req):
+        soc2 = '[{"referenceId": "CC6.1", "description": "Logical access"}]'
+        args = self._args(
+            soc2_references=soc2, gdpr_references=self.GDPR, iso27001_references=self.ISO
+        )
+        trust_portal_api.cmd_create_control(args)
+        method, path = mock_req.call_args.args
+        body = mock_req.call_args.kwargs["body"]
+        self.assertEqual((method, path), ("POST", "/api/controls"))
+        self.assertEqual(body["soc2_references"], json.loads(soc2))
+        self.assertEqual(body["gdpr_references"], json.loads(self.GDPR))
+        self.assertEqual(body["iso27001_references"], json.loads(self.ISO))
+
+    @mock.patch("trust_portal_api._api_request")
+    @mock.patch("trust_portal_api._output")
+    def test_update_control_with_options_only(self, mock_output, mock_req):
+        trust_portal_api.cmd_update_control(self._args(gdpr_references=self.GDPR))
+        mock_req.assert_called_once_with(
+            "PUT", "/api/controls/c-1",
+            body={"gdpr_references": json.loads(self.GDPR)},
+        )
+
+    @mock.patch("trust_portal_api._api_request")
+    @mock.patch("trust_portal_api._output")
+    def test_update_control_option_overrides_data_file(self, mock_output, mock_req):
+        with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as f:
+            json.dump({"name": "X", "iso27001_references": []}, f)
+        try:
+            trust_portal_api.cmd_update_control(
+                self._args(data_file=f.name, iso27001_references=self.ISO)
+            )
+        finally:
+            os.unlink(f.name)
+        body = mock_req.call_args.kwargs["body"]
+        self.assertEqual(body["name"], "X")
+        self.assertEqual(body["iso27001_references"], json.loads(self.ISO))
+
+    @mock.patch("trust_portal_api._api_request")
+    @mock.patch("trust_portal_api._output")
+    def test_update_control_requires_some_input(self, mock_output, mock_req):
+        with self.assertRaises(SystemExit):
+            trust_portal_api.cmd_update_control(self._args())
+        mock_req.assert_not_called()
+
+    def _assert_rejected(self, **overrides):
+        with mock.patch("trust_portal_api._api_request") as mock_req, \
+                mock.patch("sys.stdout", new_callable=io.StringIO):
+            with self.assertRaises(SystemExit) as ctx:
+                trust_portal_api.cmd_create_control(self._args(**overrides))
+        self.assertEqual(ctx.exception.code, 1)
+        mock_req.assert_not_called()
+
+    def test_invalid_json_rejected(self):
+        self._assert_rejected(gdpr_references="[not json")
+
+    def test_non_array_rejected(self):
+        self._assert_rejected(iso27001_references='{"referenceId": "A.5.19"}')
+
+    def test_non_object_item_rejected(self):
+        self._assert_rejected(soc2_references='["CC6.1"]')
+
+    def test_missing_description_rejected(self):
+        self._assert_rejected(gdpr_references='[{"referenceId": "Art. 28"}]')
+
+    def test_empty_reference_id_rejected(self):
+        self._assert_rejected(
+            iso27001_references='[{"referenceId": " ", "description": "x"}]'
+        )
+
+    def test_data_file_references_are_validated(self):
+        with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as f:
+            json.dump({"name": "X", "gdpr_references": "Art. 28"}, f)
+        try:
+            self._assert_rejected(data_file=f.name)
+        finally:
+            os.unlink(f.name)
+
+    def test_cli_parsers_accept_reference_options(self):
+        for command in ("create-control", "update-control"):
+            with mock.patch.object(sys, "argv", ["trust_portal_api.py", command, "--help"]):
+                with mock.patch("sys.stdout", new_callable=io.StringIO) as out:
+                    with self.assertRaises(SystemExit):
+                        trust_portal_api.main()
+            for option in ("--soc2-references", "--gdpr-references", "--iso27001-references"):
+                self.assertIn(option, out.getvalue())
+
+
 class TestCollectorCommands(unittest.TestCase):
     def setUp(self):
         trust_portal_api._env_loaded = False

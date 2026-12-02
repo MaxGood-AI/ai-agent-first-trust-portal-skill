@@ -12,7 +12,7 @@ Rationale: the user manages their own git credentials via GitHub Desktop and a c
 
 ## Overview
 
-This is a Claude Code agent skill that wraps the AI Agent-First Trust Portal API. It provides a CLI interface for managing SOC 2 compliance data: controls, tests, policies, evidence, audit logs, portal settings, and automated evidence collectors (AWS, Git/CodeCommit, Platform, Policy, Vendor).
+This is a Claude Code agent skill that wraps the AI Agent-First Trust Portal API. It provides a CLI interface for managing SOC 2 compliance data: controls, tests, policies, evidence, audit logs, portal settings, and automated evidence collectors (AWS, Git/CodeCommit, Platform, Policy, Vendor, HTTP JSON).
 
 ## File Structure
 

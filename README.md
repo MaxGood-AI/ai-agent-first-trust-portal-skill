@@ -10,7 +10,7 @@ A Claude Code agent skill for managing SOC 2 compliance data through the [AI Age
 - **Decision logs**: Upload session transcripts for compliance audit trail
 - **Portal settings**: View and update portal configuration
 - **Pentest findings**: View security assessment results
-- **Evidence collectors**: Configure, test, run, and inspect the portal's five evidence collectors (AWS, Git/CodeCommit, Platform, Policy, Vendor)
+- **Evidence collectors**: Configure, test, run, and inspect the portal's six evidence collectors (AWS, Git/CodeCommit, Platform, Policy, Vendor, HTTP JSON)
 
 ## Installation
 

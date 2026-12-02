@@ -29,7 +29,7 @@ All CRUD endpoints require API key authentication. Each entity type supports:
 
 | Entity | Path | Required Fields (POST) |
 |--------|------|----------------------|
-| Controls | `/api/controls` | `name`, `category` |
+| Controls | `/api/controls` | `name`, `category` (optional framework references: `soc2_references`, `gdpr_references`, `iso27001_references`, each an array of `{"referenceId": str, "description": str}`) |
 | Tests | `/api/tests` | `name`, `control_id` |
 | Policies | `/api/policies` | `title`, `category` |
 | Systems | `/api/systems` | `name` |
@@ -80,8 +80,8 @@ All collector endpoints require admin authentication. Credentials are
 never returned from any endpoint — the response indicates only whether
 credentials are stored (`has_stored_credentials`).
 
-Five collectors are registered in the portal: `aws`, `git`, `platform`,
-`policy`, `vendor`. Each has its own required IAM permissions (AWS-backed
+Six collectors are registered in the portal: `aws`, `git`, `platform`,
+`policy`, `vendor`, `http_json`. Each has its own required IAM permissions (AWS-backed
 collectors) or config schema (e.g., `platform.services`).
 
 | Method | Path | Auth | Description |
@@ -132,6 +132,20 @@ collectors) or config schema (e.g., `platform.services`).
 Only the fields relevant to the chosen collector are read; unknown fields
 are ignored. `credentials` must be omitted (or empty) for `credential_mode`
 values of `none` or `task_role`.
+
+### `http_json` collector
+
+`POST /api/collectors/http_json/configure` with `credential_mode: "none"`.
+`config.targets` is an array; each target has `name`, `url` (HTTPS),
+`auth` (`{"mode": "bearer_token"}` or
+`{"mode": "ed25519_signature", "key_id": "..."}`), `allow_private` (bool),
+`checks` (`values_in_vendor_list` and `expectations` checks, each with
+`check_name` and `target_test_name`) and an optional `public_table`
+(`page`, `title`, `items_path`, `columns[{title, field, value_labels?}]`).
+`credentials` carries `bearer_token` or `signing_private_key` (Ed25519), never
+returned by any endpoint. The configure page displays the public key derived
+from the signing key, to register with the called API. Full example: SKILL.md,
+"`http_json` collector".
 
 ### Permission probe result shape
 

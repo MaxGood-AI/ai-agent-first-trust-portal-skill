@@ -175,16 +175,52 @@ def cmd_control(args):
     _output(_api_request("GET", f"/api/controls/{args.id}"))
 
 
+REFERENCE_FIELDS = ("soc2_references", "gdpr_references", "iso27001_references")
+
+
+def _validate_references(field, value):
+    """Exit with an error unless value is None or a JSON array of
+    {"referenceId": str, "description": str} objects."""
+    if value is None:
+        return
+    if not isinstance(value, list):
+        _error_exit(f"{field} must be a JSON array of {{referenceId, description}} objects")
+    for index, item in enumerate(value):
+        if not isinstance(item, dict):
+            _error_exit(f"{field}[{index}] must be an object with referenceId and description")
+        for key in ("referenceId", "description"):
+            if not isinstance(item.get(key), str) or not item[key].strip():
+                _error_exit(f"{field}[{index}].{key} must be a non-empty string")
+
+
+def _apply_reference_options(args, body):
+    """Merge --soc2-references / --gdpr-references / --iso27001-references
+    (JSON array strings) into body, then validate every reference field."""
+    for field in REFERENCE_FIELDS:
+        raw = getattr(args, field, None)
+        if isinstance(raw, str):
+            try:
+                body[field] = json.loads(raw)
+            except json.JSONDecodeError as e:
+                _error_exit(f"--{field.replace('_', '-')} is not valid JSON: {e}")
+        _validate_references(field, body.get(field))
+    return body
+
+
 def cmd_create_control(args):
     body = {"name": args.name, "category": args.category}
     if args.data_file:
         body = _read_data_file(args.data_file)
+    _apply_reference_options(args, body)
     _output(_api_request("POST", "/api/controls", body=body))
 
 
 def cmd_update_control(args):
-    data = _read_data_file(args.data_file)
-    _output(_api_request("PUT", f"/api/controls/{args.id}", body=data))
+    body = _read_data_file(args.data_file) if args.data_file else {}
+    _apply_reference_options(args, body)
+    if not body:
+        _error_exit("update-control needs --data-file or a reference option")
+    _output(_api_request("PUT", f"/api/controls/{args.id}", body=body))
 
 
 def cmd_delete_control(args):
@@ -482,9 +518,15 @@ def main():
     p.add_argument("--name", help="Control name")
     p.add_argument("--category", help="TSC category")
     p.add_argument("--data-file", help="JSON file with full control data")
+    p.add_argument("--soc2-references", help='JSON array of {"referenceId": "CC6.1", "description": "..."}')
+    p.add_argument("--gdpr-references", help='JSON array of {"referenceId": "Art. 28", "description": "Processor"}')
+    p.add_argument("--iso27001-references", help='JSON array of {"referenceId": "A.5.19", "description": "..."}')
     p = sub.add_parser("update-control", help="Update a control")
     p.add_argument("--id", required=True, help="Control ID")
-    p.add_argument("--data-file", required=True, help="JSON file with update data")
+    p.add_argument("--data-file", help="JSON file with update data")
+    p.add_argument("--soc2-references", help='JSON array of {"referenceId": "CC6.1", "description": "..."}')
+    p.add_argument("--gdpr-references", help='JSON array of {"referenceId": "Art. 28", "description": "Processor"}')
+    p.add_argument("--iso27001-references", help='JSON array of {"referenceId": "A.5.19", "description": "..."}')
     p = sub.add_parser("delete-control", help="Delete a control")
     p.add_argument("--id", required=True, help="Control ID")
 
@@ -575,7 +617,7 @@ def main():
         help="List all configured evidence collectors",
     )
     p = sub.add_parser("collector", help="Get a single collector config (credentials never returned)")
-    p.add_argument("--name", required=True, help="Collector name (aws, git, platform, policy, vendor)")
+    p.add_argument("--name", required=True, help="Collector name (aws, git, platform, policy, vendor, http_json)")
     p = sub.add_parser(
         "configure-collector",
         help="Save collector config and credentials. Credentials MUST come from --data-file, never CLI args.",

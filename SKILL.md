@@ -1,6 +1,6 @@
 ---
 name: trust-portal
-description: Let AI agents drive SOC 2 Type 2 compliance end-to-end. Use when the user wants to get SOC 2 compliant, start a compliance program, manage controls, view or submit evidence, check compliance scores, generate policies, review systems/vendors/risks, query the audit log, upload decision logs, manage portal settings, or configure and run automated evidence collectors (AWS, Git/CodeCommit, Platform, Policy, Vendor). TRIGGER on any of these phrases — "get me SOC 2 compliant", "set up compliance", "start our compliance program", "check compliance", "what evidence is missing", "show the audit log", "set up evidence collection", "configure collectors", "run the collectors", or any mention of SOC 2 controls, tests, evidence, policies, or evidence collectors. For end-to-end SOC 2 journey guidance, read references/soc2-playbook.md which contains the complete 8-phase workflow with exact API calls, decision trees, and conversational scripts.
+description: Let AI agents drive SOC 2 Type 2 compliance end-to-end. Use when the user wants to get SOC 2 compliant, start a compliance program, manage controls, view or submit evidence, check compliance scores, generate policies, review systems/vendors/risks, query the audit log, upload decision logs, manage portal settings, or configure and run automated evidence collectors (AWS, Git/CodeCommit, Platform, Policy, Vendor, HTTP JSON). TRIGGER on any of these phrases — "get me SOC 2 compliant", "set up compliance", "start our compliance program", "check compliance", "what evidence is missing", "show the audit log", "set up evidence collection", "configure collectors", "run the collectors", or any mention of SOC 2 controls, tests, evidence, policies, or evidence collectors. For end-to-end SOC 2 journey guidance, read references/soc2-playbook.md which contains the complete 8-phase workflow with exact API calls, decision trees, and conversational scripts.
 license: MIT
 compatibility: Requires python3 and environment variables TRUST_PORTAL_API_URL and TRUST_PORTAL_API_KEY
 metadata:
@@ -77,6 +77,21 @@ For the complete 8-phase SOC 2 journey (bootstrap → discovery → policies →
 2. `control --id X` — get details for a specific control
 3. `create-control --name "..." --category security` — create a new control
 4. `update-control --id X --data-file /tmp/update.json` — update fields
+
+Framework references map a control to SOC 2, GDPR and ISO/IEC 27001. Each is a
+JSON array of `{"referenceId": "...", "description": "..."}`, passed with
+`--soc2-references`, `--gdpr-references` and `--iso27001-references` (or as the
+same keys in the data file). The CLI checks the shape before sending.
+
+```bash
+python3 scripts/trust_portal_api.py update-control --id X \
+  --gdpr-references '[{"referenceId": "Art. 28", "description": "Processor"}]' \
+  --iso27001-references '[{"referenceId": "A.5.19", "description": "Information security in supplier relationships"}]'
+```
+
+GDPR ids are article ids (`Art. 28`, paragraph form `Art. 5(1)(e)`); ISO ids are
+ISO/IEC 27001:2022 Annex A ids (`A.5.19`) with the control's short title as
+the description.
 5. `delete-control --id X` — remove a control
 
 ### Record Test Execution
@@ -192,6 +207,59 @@ role ARNs with external IDs) must never appear as CLI arguments — they would
 leak into shell history, process listings, decision-log transcripts, and any
 hook that captures command lines. Write the JSON body to a temp file and
 pass the file path; the contents of the file never touch the command line.
+
+**`http_json` collector.** Fetches JSON from HTTPS endpoints you operate,
+runs checks on the response and records the results against named tests; it can
+also publish a table from the response on a public page. Configure it with
+`configure-collector --name http_json --data-file <file>`
+(`POST /api/collectors/http_json/configure`). The non-secret `config` lists
+`targets`:
+
+```json
+{
+  "credential_mode": "none",
+  "credentials": {"signing_private_key": "<Ed25519 private key, from the file only>"},
+  "config": {"targets": [{
+    "name": "AI endpoint inventory",
+    "url": "https://example.test/api/service/ai-endpoint-inventory",
+    "auth": {"mode": "ed25519_signature", "key_id": "example-key-1"},
+    "allow_private": false,
+    "checks": [
+      {"type": "values_in_vendor_list",
+       "check_name": "Providers are approved",
+       "target_test_name": "Production endpoints use only approved subprocessors",
+       "items_path": ["endpoints"], "field": "provider",
+       "value_map": {"provider-a": "Vendor A"},
+       "allowed_values": ["internal.example.test"],
+       "require_subprocessor": true},
+      {"type": "expectations",
+       "check_name": "No-retention parameters are sent",
+       "target_test_name": "Code sends no-retention parameters",
+       "expect": [
+         {"path": ["retention_parameters", "api.chat", "store"], "equals": false},
+         {"path": ["apis_used"], "subset_of": ["chat", "embeddings"]}
+       ]}
+    ],
+    "public_table": {
+      "page": "ai_transparency",
+      "title": "AI endpoints in production",
+      "items_path": ["endpoints"],
+      "columns": [
+        {"title": "Feature", "field": "feature_label"},
+        {"title": "Provider", "field": "provider", "value_labels": {"provider-a": "Vendor A"}}
+      ]
+    }
+  }]}
+}
+```
+
+Auth modes: `bearer_token` sends `credentials.bearer_token` as a bearer header;
+`ed25519_signature` signs each request with `credentials.signing_private_key`,
+identified to the called API by `auth.key_id`. Secrets (`bearer_token`,
+`signing_private_key`) belong in the data file only. After configuring a
+signature target, the portal's collector configure page shows the derived
+public key; register that public key with the called API under the same
+`key_id`. Set `allow_private` to `true` only for a target on a private network.
 
 **Simpler collectors.** `policy` and `vendor` don't need credentials at all
 (they read the portal's own database). `platform` only needs credentials if

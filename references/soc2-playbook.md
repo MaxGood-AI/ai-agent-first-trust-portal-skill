@@ -358,6 +358,12 @@ The AWS collector checks: IAM password policy, MFA on root, CloudTrail status, S
 
 Verify the `GITHUB_TOKEN`, `GITHUB_ORG`, and `GITHUB_REPOS` environment variables are set. The GitHub collector checks: branch protection rules, required PR reviews, CI status checks, and repository security settings.
 
+**HTTP JSON Collector** (if a service you operate exposes a JSON inventory or status endpoint):
+
+Configure it with `configure-collector --name http_json --data-file <file>`: each target names an HTTPS URL, an auth mode (`bearer_token` or `ed25519_signature`), checks (`values_in_vendor_list`, `expectations`) that record results against named tests, and an optional `public_table`. Secrets (`bearer_token`, `signing_private_key`) go in the data file only. For signature auth, register the public key shown on the collector configure page with the called API. Full shape: SKILL.md, "`http_json` collector".
+
+When creating controls, add framework references with `--soc2-references`, `--gdpr-references` and `--iso27001-references` (JSON arrays of `{referenceId, description}`).
+
 Test each configured collector:
 
 ```bash

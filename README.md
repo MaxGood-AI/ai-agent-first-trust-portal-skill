@@ -1,3 +1,5 @@
+NEVER add new vendors to the evidence without first checking that they are, in fact, actually vendors to MaxGood.work.
+
 # AI Agent-First Trust Portal — Claude Code Skill
 
 A Claude Code agent skill for managing SOC 2 compliance data through the [AI Agent-First Trust Portal](https://github.com/MaxGood-AI/ai-agent-first-trust-portal) API.

@@ -119,7 +119,6 @@ collectors) or config schema (e.g., `platform.services`).
       {"name": "api", "url": "https://api.example.com", "health_path": "/health", "auth": "none"}
     ],
     "repositories": ["repo-one", "repo-two"],
-    "lookback_days": 30,
     "review_warning_days": 30,
     "probe_urls": false,
     "http_timeout_seconds": 10
